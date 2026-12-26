@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><script>window.__raf=window.requestAnimationFrame.bind(window);window.__hold=null;window.requestAnimationFrame=f=>window.__hold?(window.__hold.push(f),0):window.__raf(f);</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Meera &amp; Arjun Wedding Invitation</title>
 <meta name="description" content="You are invited to our wedding.">
@@ -615,10 +615,11 @@ h1{font-size:calc(150*var(--u))}
 #invite{position:fixed;inset:0;z-index:5;background:#000;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
 #invite.open{opacity:1;visibility:visible;transition:opacity .9s}
 #field{position:absolute;inset:0;z-index:1;pointer-events:none}
-.ph{position:absolute;left:0;top:0;padding:0;border:1px solid #d9a93a;border-radius:10px;overflow:hidden;aspect-ratio:3/4;background:#111}
+.ph{will-change:transform,opacity;backface-visibility:hidden;position:absolute;left:0;top:0;padding:0;border:1px solid #d9a93a;border-radius:10px;overflow:hidden;aspect-ratio:3/4;background:#111}
 .ph img{display:block;width:100%;height:100%;object-fit:cover}
-#scroller{position:absolute;inset:0;overflow-y:auto;scroll-snap-type:y mandatory;z-index:30;scrollbar-width:none;outline:0}
-.page{min-height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;align-items:center;justify-content:center;padding:70px 20px}
+#scroller{position:absolute;inset:0;z-index:30;overflow:hidden;outline:0;touch-action:none}
+.page{position:absolute;inset:0;overflow-y:auto;display:flex;padding:70px 20px 44px;opacity:0;visibility:hidden;will-change:transform,opacity}
+.text{margin:auto}
 .text{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;max-width:min(560px,100%);text-shadow:0 0 10px #000,0 0 24px #000;background:radial-gradient(closest-side,#000d 55%,transparent);padding:26px}
 .text h2{font:400 clamp(44px,7vw,96px)/1.05 Antonio,"Arial Narrow",sans-serif;color:#ffd36a}
 .text h3{font:400 clamp(24px,3vw,36px)/1.2 Antonio,"Arial Narrow",sans-serif;color:#ff4561}
@@ -688,41 +689,85 @@ const PHOTOS=["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBA
     const c=document.createElement('div');c.className='ph';
     const im=new Image();im.src=PHOTOS[(k*6+j)%PHOTOS.length];im.alt='';c.appendChild(im);field.appendChild(c);cards.push({c,k,j});
   }
-  const dots=pages.map((pg,k)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Page '+(k+1));b.onclick=()=>pg.scrollIntoView({behavior:'smooth'});$('dots').appendChild(b);return b});
-  let W,H,slots,p=0,raf=0,last=0,mx=0,my=0;
+  const dots=pages.map((pg,k)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Page '+(k+1));b.onclick=()=>go(k);$('dots').appendChild(b);return b});
+  let W,H,slots,p=0,raf=0,at=0,tween=null,drag=null,mx=0,my=0,sx=0,sy=0,pause=0;
+  const native=window.__raf,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  // one eased glide from wherever we are to the chosen page
+  function go(k,ms){
+    k=clamp(k,0,N-1);at=k;
+    if(still){p=k;tween=null}
+    else tween={from:p,to:k,start:performance.now(),ms:ms||Math.min(2200,1500*Math.max(.5,Math.sqrt(Math.abs(k-p))))};
+    pages.forEach((pg,i)=>{pg.inert=i!==k;if(i===k)pg.scrollTop=0});
+    dots.forEach((b,i)=>b.setAttribute('aria-current',String(i===k)));
+    $('hint').style.opacity=k<N-1?1:0;
+  }
   function layout(){
     W=innerWidth;H=innerHeight;slots=W<H?TALL:WIDE;
     const base=W<H?Math.min(W*.29,H*.17):Math.min(W*.14,H*.33);
-    cards.forEach(({c,j})=>c.style.width=base*(j<4?1:.7)+'px');
+    // drawn at 1.5x and scaled down, so photos stay sharp while they grow
+    cards.forEach(card=>{card.w=base*(card.j<4?1:.7);card.c.style.width=card.w*1.5+'px';card.c.style.height=card.w*2+'px'});
   }
   function frame(now){
-    const dt=Math.min(.05,(now-last)/1000||.016);last=now;
-    // continuous page position, eased so photos glide
-    let target=0;pages.forEach((pg,k)=>{const h=pg.offsetHeight;target+=Math.min(1,Math.max(0,(sc.scrollTop-pg.offsetTop)/h))});
-    target=Math.min(N-1,target);p+=(target-p)*Math.min(1,dt*4.5);
-    const t=now/1000;
-    for(const {c,k,j} of cards){
-      const d=p-k-(j%3)*.04;               // <0: still behind, 0: in place, >0: flying past
-      if(Math.abs(d)>.98){c.style.visibility='hidden';continue}
-      const [x,y]=slots[(j+(k%2))%6];
-      const z=still?1:Math.pow(2,d*2.6);   // depth: tiny and far behind, then toward the viewer
-      const spread=still?1:(d<0?Math.max(.12,z):z);
-      const fx=still?0:Math.sin(t*.5+j*1.7+k)*8,fy=still?0:Math.cos(t*.6+j*2.1+k)*12;
-      c.style.visibility='visible';
-      c.style.opacity=Math.max(0,1-Math.pow(Math.abs(d),1.6))*(j<4?1:.65);
-      c.style.zIndex=Math.round(z*100);
-      c.style.transform=`translate(${W*(.5+(x-.5)*spread)+fx-mx*24}px,${H*(.5+(y-.5)*spread)+fy-my*18}px) translate(-50%,-50%) scale(${z})`;
+    if(tween){
+      const u=clamp((now-tween.start)/tween.ms,0,1);
+      p=tween.from+(tween.to-tween.from)*(-(Math.cos(Math.PI*u)-1)/2);
+      if(u===1)tween=null;
     }
-    const at=Math.round(target);
-    dots.forEach((b,k)=>b.setAttribute('aria-current',String(k===at)));
-    $('hint').style.opacity=at<N-1?1:0;
-    raf=requestAnimationFrame(frame);
+    sx+=(mx-sx)*.05;sy+=(my-sy)*.05;
+    const t=now/1000;
+    for(const card of cards){
+      const {c,k,j}=card;let d=p-k;
+      if(Math.abs(d)>=1){if(!card.off){c.style.visibility='hidden';card.off=true}continue}
+      if(card.off!==false){c.style.visibility='visible';card.off=false}
+      d-=Math.sin(Math.PI*Math.abs(d))*(j%3)*.07;   // slight stagger, gone at rest
+      const [x,y]=slots[(j+(k%2))%6];
+      const z=still?1:Math.pow(2,d*2.3);
+      const spread=still?1:(d<0?.15+.85*z:z);
+      const fx=still?0:Math.sin(t*.4+j*1.7+k)*7,fy=still?0:Math.cos(t*.5+j*2.1+k)*10;
+      const fade=clamp(1-Math.abs(d),0,1);
+      c.style.opacity=fade*fade*(3-2*fade)*(j<4?1:.65);
+      const zi=Math.round(z*20);if(zi!==card.zi){c.style.zIndex=zi;card.zi=zi}
+      c.style.transform=`translate3d(${W*(.5+(x-.5)*spread)+fx-sx*24-card.w*.75}px,${H*(.5+(y-.5)*spread)+fy-sy*18-card.w}px,0) scale(${z/1.5})`;
+    }
+    pages.forEach((pg,k)=>{
+      const d=p-k,v=clamp(1-Math.abs(d)*1.8,0,1);
+      pg.style.visibility=v?'visible':'hidden';pg.style.opacity=v*v*(3-2*v);
+      pg.style.transform=still?'none':`translate3d(0,${-d*60}px,0) scale(${1+d*.12})`;
+    });
+    raf=native(frame);
   }
+  // wheel or trackpad: one gesture moves one page
+  let lastWheel=0,lastSize=0;
+  sc.addEventListener('wheel',e=>{
+    const pg=pages[at],dy=e.deltaY,size=Math.abs(dy),now=performance.now();
+    if(dy>0?pg.scrollTop+pg.clientHeight<pg.scrollHeight-2:pg.scrollTop>0)return;
+    e.preventDefault();
+    const fresh=now-lastWheel>220||size>lastSize*1.6+8;lastWheel=now;lastSize=size;
+    if(size>4&&fresh&&(!tween||now-tween.start>600))go(at+Math.sign(dy));
+  },{passive:false});
+  // touch: photos follow the finger, then settle
+  sc.addEventListener('touchstart',e=>{tween=null;drag={y:e.touches[0].clientY,from:p,dy:0,time:performance.now()}},{passive:true});
+  sc.addEventListener('touchmove',e=>{if(!drag)return;e.preventDefault();drag.dy=drag.y-e.touches[0].clientY;p=clamp(drag.from+drag.dy/(H*.8),-.1,N-.9)},{passive:false});
+  const release=()=>{
+    if(!drag)return;const flick=performance.now()-drag.time<300&&Math.abs(drag.dy)>30;
+    let k=Math.round(p);if(flick)k=drag.dy>0?Math.floor(drag.from+.05)+1:Math.ceil(drag.from-.05)-1;
+    drag=null;if(Math.abs(p-k)>.001)go(k,1100);else go(k);
+  };
+  sc.addEventListener('touchend',release);sc.addEventListener('touchcancel',release);
+  addEventListener('keydown',e=>{
+    if(!inv.classList.contains('open')||e.target.closest('a,button'))return;
+    const step={ArrowDown:1,PageDown:1,' ':1,ArrowUp:-1,PageUp:-1}[e.key];
+    if(step){e.preventDefault();go(at+step)}
+  });
   const behind=['valley','petals','ui'].map($);
   function show(on){
     if(on===inv.classList.contains('open'))return;
-    inv.classList.toggle('open',on);behind.forEach(e=>{e.inert=on});cancelAnimationFrame(raf);
-    if(on){layout();sc.scrollTop=0;p=still?0:-1;last=0;raf=requestAnimationFrame(frame);setTimeout(()=>sc.focus({preventScroll:true}),950)}
+    inv.classList.toggle('open',on);behind.forEach(e=>{e.inert=on});cancelAnimationFrame(raf);clearTimeout(pause);
+    if(on){
+      layout();p=-1;go(0,2000);raf=native(frame);
+      // rest the heart animation while it is covered, to free the phone for the photos
+      pause=setTimeout(()=>{window.__hold=[];sc.focus({preventScroll:true})},950);
+    }else if(window.__hold){const q=window.__hold;window.__hold=null;q.forEach(f=>native(f))}
   }
   const route=()=>show(location.hash==='#invitation');
   addEventListener('hashchange',route);route();
